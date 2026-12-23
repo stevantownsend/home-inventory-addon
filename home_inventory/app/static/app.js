@@ -247,6 +247,9 @@ function formSheet(title, fieldsHtml, submitLabel = 'Save') {
 // ------------------------------------------------------------------ router
 async function route() {
   const parts = location.hash.replace(/^#\/?/, '').split('/');
+  $app.className = parts[0] === 'item' ? 'detail-view'
+    : parts[0] === 'edit' || parts[0] === 'new' ? 'edit-view'
+      : parts[0] === 'settings' || parts[0] === 'manage' || parts[0] === 'import' ? 'utility-view' : 'home-view';
   closeSheet();
   if ($lightbox.open) $lightbox.close();
   window.scrollTo(0, 0);
@@ -301,19 +304,40 @@ async function viewHome() {
   }
 
   $app.innerHTML = `
-    ${alerts ? `<section class="alerts">${alerts}</section>` : ''}
-    <div class="searchbar">
-      <input type="search" id="q" placeholder="Search name, make, model, serial, room…" value="${esc(state.q)}" autocomplete="off">
-      <div class="groupby">
-        <span>Group by</span>
-        <div class="seg" role="group" aria-label="Group by">
-          <button type="button" data-group="category" aria-pressed="${state.groupBy === 'category'}">Category</button>
-          <button type="button" data-group="location" aria-pressed="${state.groupBy === 'location'}">Location</button>
+    <div class="inventory-home">
+      <section class="home-intro" aria-label="Inventory overview">
+        <div>
+          <p class="eyebrow">Your home, organized</p>
+          <h2>Everything in its place.</h2>
+          <p class="home-description">Find an item, check its details, or keep up with what needs attention.</p>
         </div>
+        <a class="btn primary desktop-add" href="#/new">＋ Add item</a>
+      </section>
+      ${alerts ? `<section class="attention-section" aria-label="Needs attention">
+        <h2>Needs attention</h2><div class="alerts">${alerts}</div>
+      </section>` : ''}
+      <div class="home-layout">
+        <aside class="browse-panel" aria-label="Browse inventory">
+          <h2>Browse</h2>
+          <div class="searchbar">
+            <label for="q">Search items</label>
+            <input type="search" id="q" placeholder="Name, model, serial number…" value="${esc(state.q)}" autocomplete="off">
+          </div>
+          <div class="groupby">
+            <span>Group by</span>
+            <div class="seg" role="group" aria-label="Group by">
+              <button type="button" data-group="category" aria-pressed="${state.groupBy === 'category'}">Category</button>
+              <button type="button" data-group="location" aria-pressed="${state.groupBy === 'location'}">Location</button>
+            </div>
+          </div>
+          <div class="chips" id="chips" role="group" aria-label="Filter items"></div>
+        </aside>
+        <section class="results-panel" aria-label="Inventory items">
+          <div class="results-heading"><div><p class="eyebrow">Inventory</p><h2>Items</h2></div><span id="result-count" role="status"></span></div>
+          <div id="list"></div>
+        </section>
       </div>
-      <div class="chips" id="chips" role="toolbar" aria-label="Filter"></div>
     </div>
-    <div id="list"></div>
     <nav class="footer-links">
       <a href="#/settings">⚙️ Settings</a>
       <a href="#/import">⬆ Import from Excel / CSV</a>
@@ -349,13 +373,15 @@ function renderList() {
     (!q || fields.some((f) => (it[f] || '').toLowerCase().includes(q)) ||
       it.extra_fields.some((e) => `${e.label} ${e.value}`.toLowerCase().includes(q))));
 
+  document.getElementById('result-count').textContent = `${hits.length} ${hits.length === 1 ? 'item' : 'items'}`;
+
   const groups = {};
   hits.forEach((it) => (groups[groupKey(it)] ||= []).push(it));
   const $list = document.getElementById('list');
   if (!hits.length) { $list.innerHTML = '<p class="empty">No matching items.</p>'; return; }
   const second = state.groupBy === 'location' ? 'category' : 'location';
   $list.innerHTML = Object.keys(groups).sort((a, b) => a.localeCompare(b)).map((key) => `
-    <h2 class="group-title">${iconHtml(groupIcon(key))} ${esc(key)}</h2>
+    <h3 class="group-title">${iconHtml(groupIcon(key))} ${esc(key)} <span class="count">${groups[key].length}</span></h3>
     <div class="list">${groups[key].map((it) => `
       <a class="item" href="#/item/${it.id}">
         <div class="thumb">${thumbHtml(it)}</div>
