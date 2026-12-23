@@ -746,16 +746,19 @@ async function viewManage(tab) {
     const rows = state.meta[kind].map((t) => `
       <div class="term">
         <button type="button" class="term-icon" data-act="term-icon" data-kind="${kind}" data-id="${t.id}" aria-label="Change icon for ${esc(t.name)}">${iconHtml(termIcon(kind, t.name))}</button>
-        <div class="meta"><div class="name">${esc(t.name)}</div><div class="sub">${t.count} item${t.count === 1 ? '' : 's'}</div></div>
-        <button type="button" class="copy" data-act="term-rename" data-kind="${kind}" data-id="${t.id}">Rename</button>
+        <div class="meta"><div class="name">${esc(t.name)}</div>
+          ${kind === 'locations' && t.description ? `<div class="description">${esc(t.description)}</div>` : ''}
+          <div class="sub">${t.count} item${t.count === 1 ? '' : 's'}</div></div>
+        <button type="button" class="copy" data-act="${kind === 'locations' ? 'term-edit' : 'term-rename'}" data-kind="${kind}" data-id="${t.id}">${kind === 'locations' ? 'Edit' : 'Rename'}</button>
         <button type="button" class="copy" data-act="term-del" data-kind="${kind}" data-id="${t.id}" aria-label="Delete ${esc(t.name)}">✕</button>
       </div>`).join('');
     return `
       <section class="card">
         <h3>${title} <span class="count">${state.meta[kind].length}</span></h3>
         <form class="addterm" data-kind="${kind}">
-          <input type="text" name="name" placeholder="Add a ${one}…" aria-label="New ${one} name" maxlength="80" required>
-          <button class="btn small primary" type="submit">Add</button>
+          <div class="addterm-main"><input type="text" name="name" placeholder="Add a ${one}…" aria-label="New ${one} name" maxlength="80" required>
+            <button class="btn small primary" type="submit">Add</button></div>
+          ${kind === 'locations' ? '<label>Description (optional)<textarea name="description" maxlength="500" rows="2" placeholder="What is stored here or how to find it"></textarea></label>' : ''}
         </form>
         ${rows || `<p class="hint" style="padding-bottom:12px">No ${title.toLowerCase()} yet.</p>`}
       </section>`;
@@ -797,7 +800,7 @@ async function viewManage(tab) {
   $app.querySelectorAll('form.addterm').forEach((f) => f.addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await api(f.dataset.kind, { method: 'POST', json: { name: f.elements.name.value } });
+      await api(f.dataset.kind, { method: 'POST', json: Object.fromEntries(new FormData(f)) });
       toast('Added'); viewManage();
     } catch (err) { toast(err.message); }
   }));
@@ -811,11 +814,12 @@ async function termAction(act, kind, id) {
     const choice = await pickIcon({ title: `Icon for ${t.name}`, current: t.icon, resetLabel: 'Default icon' });
     if (!choice) return;
     await api(`${kind}/${id}`, { method: 'PUT', json: { name: t.name, icon: choice.emoji || null } });
-  } else if (act === 'term-rename') {
-    const res = await formSheet(`Rename ${one}`, `<label>Name<input type="text" name="name" value="${esc(t.name)}" required maxlength="80"></label>
-      ${t.count ? `<p class="hint">${t.count} item${t.count === 1 ? '' : 's'} will move to the new name.</p>` : ''}`);
-    if (!res || !res.name.trim() || res.name.trim() === t.name) return;
-    await api(`${kind}/${id}`, { method: 'PUT', json: { name: res.name, icon: t.icon } });
+  } else if (act === 'term-rename' || act === 'term-edit') {
+    const res = await formSheet(act === 'term-edit' ? 'Edit location' : `Rename ${one}`, `<label>Name<input type="text" name="name" value="${esc(t.name)}" required maxlength="80"></label>
+      ${act === 'term-edit' ? `<label>Description (optional)<textarea name="description" maxlength="500" rows="3">${esc(t.description)}</textarea></label>` : ''}
+      ${t.count ? `<p class="hint">Renaming also updates ${t.count} item${t.count === 1 ? '' : 's'}.</p>` : ''}`);
+    if (!res || !res.name.trim() || (res.name.trim() === t.name && (act !== 'term-edit' || res.description.trim() === (t.description || '')))) return;
+    await api(`${kind}/${id}`, { method: 'PUT', json: { name: res.name, icon: t.icon, ...(act === 'term-edit' ? { description: res.description } : {}) } });
   } else if (act === 'term-del') {
     if (t.count) {
       const others = state.meta[kind].filter((x) => x.id !== id);
@@ -1033,7 +1037,7 @@ document.addEventListener('click', async (e) => {
           await api(`items/${it.id}`, { method: 'DELETE' }); toast('Deleted'); location.hash = '#/';
         }
         break;
-      case 'term-icon': case 'term-rename': case 'term-del':
+      case 'term-icon': case 'term-rename': case 'term-edit': case 'term-del':
         await termAction(el.dataset.act, el.dataset.kind, id); break;
       case 'icon-rename': case 'icon-del': await iconAction(el.dataset.act, id); break;
     }

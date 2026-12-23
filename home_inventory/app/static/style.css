@@ -259,12 +259,16 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 
 /* manage categories & locations */
 .count { font-weight: 600; background: var(--surface-2); color: var(--muted); border-radius: 999px; padding: 1px 8px; letter-spacing: 0; }
-.addterm { display: flex; gap: 8px; padding: 4px 0 10px; }
+.addterm { padding: 4px 0 10px; }
+.addterm-main { display: flex; gap: 8px; }
 .addterm input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.addterm label { margin: 8px 0 0; }
+.addterm textarea { min-height: 72px; }
 .term { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
 .term-icon { flex: none; width: 44px; height: 44px; border-radius: 10px; border: 1px dashed var(--border); background: var(--surface-2); font-size: 22px; cursor: pointer; }
 .term .meta { flex: 1; min-width: 0; }
 .term .name { font-weight: 600; overflow-wrap: anywhere; }
+.term .description { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 .term .sub { font-size: 13px; color: var(--muted); }
 .copy { min-height: 32px; }
 

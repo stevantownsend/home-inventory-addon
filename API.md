@@ -131,9 +131,9 @@ It does **not** save anything: turn the rows into items and send them to `POST /
 | `POST /api/items/{id}/tasks` | Add a maintenance task: `{"title", "interval_days", "last_done", "notes"}` |
 | `POST /api/tasks/{id}/done` | Mark a task done today |
 | `DELETE /api/tasks/{id}` | Delete a task |
-| `GET /api/meta` | Categories, locations (with item counts), attachment types |
-| `POST /api/categories`, `/api/locations` | Add: `{"name", "icon"}` |
-| `PUT /api/categories/{id}`, `/api/locations/{id}` | Rename / change icon (items follow the rename) |
+| `GET /api/meta` | Categories, locations (with item counts and location descriptions), attachment types |
+| `POST /api/categories`, `/api/locations` | Add: `{"name", "icon"}`; locations also accept an optional `"description"` (up to 500 characters) |
+| `PUT /api/categories/{id}`, `/api/locations/{id}` | Rename / change icon (items follow the rename); locations also accept `"description"` |
 | `DELETE /api/categories/{id}?move_to=Name` | Delete; items move to `move_to` or become unassigned |
 | `GET /api/icons` | Your uploaded icons (`id`, `name`, how many places use each) |
 | `POST /api/icons` | Upload icons: multipart `files` (PNG, SVG, JPG, WebP, GIF; max 2 MB each), optional `name` |
@@ -141,7 +141,7 @@ It does **not** save anything: turn the rows into items and send them to `POST /
 | `PUT /api/icons/{id}` | Rename: `{"name": "Pool pump"}` |
 | `DELETE /api/icons/{id}` | Delete; anything using it goes back to its default icon |
 | `GET /api/summary` | Maintenance due and warranties expiring soon |
-| `GET /api/export.csv`, `/api/export.json` | Full export |
+| `GET /api/export.csv`, `/api/export.json` | Export items; JSON also includes locations and their descriptions |
 
 **Icons:** anywhere an `icon` is accepted (item appearance, categories, locations) you can pass an emoji such as
 `"🔥"` or an uploaded icon as `"img:<id>"`, e.g. `{"icon": "img:4"}`.

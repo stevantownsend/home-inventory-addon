@@ -100,7 +100,8 @@ CREATE TABLE IF NOT EXISTS categories (
 CREATE TABLE IF NOT EXISTS locations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    icon TEXT
+    icon TEXT,
+    description TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS icons (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -115,6 +116,7 @@ CREATE TABLE IF NOT EXISTS icons (
 LATER_COLUMNS = {
     "items": [("icon", "TEXT"), ("cover_id", "INTEGER")],
     "attachments": [("kind", "TEXT"), ("title", "TEXT")],
+    "locations": [("description", "TEXT NOT NULL DEFAULT ''")],
 }
 
 DEFAULT_CATEGORIES = {
@@ -425,8 +427,9 @@ def delete_item(item_id):
 
 def term_list(conn, url_name):
     table, column = TERM_TABLES[url_name]
+    description = ", t.description" if url_name == "locations" else ""
     return [dict(r) for r in conn.execute(
-        f"SELECT t.id, t.name, t.icon, "
+        f"SELECT t.id, t.name, t.icon{description}, "
         f"(SELECT COUNT(*) FROM items i WHERE i.{column} = t.name COLLATE NOCASE) AS count "
         f"FROM {table} t ORDER BY lower(t.name)")]
 
@@ -475,10 +478,16 @@ def clean_term(data):
 @app.post("/api/<any(categories, locations):kind>")
 def create_term(kind):
     table, _ = term_table(kind)
-    name, icon = clean_term(request.get_json(force=True) or {})
+    data = request.get_json(force=True) or {}
+    name, icon = clean_term(data)
     conn = db()
     try:
-        conn.execute(f"INSERT INTO {table} (name, icon) VALUES (?, ?)", (name, icon))
+        if kind == "locations":
+            description = str(data.get("description") or "").strip()[:500]
+            conn.execute("INSERT INTO locations (name, icon, description) VALUES (?, ?, ?)",
+                         (name, icon, description))
+        else:
+            conn.execute("INSERT INTO categories (name, icon) VALUES (?, ?)", (name, icon))
     except sqlite3.IntegrityError:
         abort(409, f"“{name}” already exists")
     conn.commit()
@@ -488,9 +497,10 @@ def create_term(kind):
 @app.put("/api/<any(categories, locations):kind>/<int:term_id>")
 def update_term(kind, term_id):
     table, column = term_table(kind)
-    name, icon = clean_term(request.get_json(force=True) or {})
+    data = request.get_json(force=True) or {}
+    name, icon = clean_term(data)
     conn = db()
-    old = conn.execute(f"SELECT name FROM {table} WHERE id = ?", (term_id,)).fetchone()
+    old = conn.execute(f"SELECT * FROM {table} WHERE id = ?", (term_id,)).fetchone()
     if old is None:
         abort(404)
     clash = conn.execute(f"SELECT id FROM {table} WHERE name = ? AND id != ?", (name, term_id)).fetchone()
@@ -498,7 +508,12 @@ def update_term(kind, term_id):
         abort(409, f"“{name}” already exists")
     if not icon and table == "categories":
         icon = default_category_icon(name)  # "Default icon" means the built-in one, if there is one
-    conn.execute(f"UPDATE {table} SET name = ?, icon = ? WHERE id = ?", (name, icon, term_id))
+    if kind == "locations":
+        description = str(data.get("description") or "").strip()[:500] if "description" in data else old["description"]
+        conn.execute("UPDATE locations SET name = ?, icon = ?, description = ? WHERE id = ?",
+                     (name, icon, description, term_id))
+    else:
+        conn.execute("UPDATE categories SET name = ?, icon = ? WHERE id = ?", (name, icon, term_id))
     # Renaming moves every item along with it
     conn.execute(f"UPDATE items SET {column} = ? WHERE {column} = ? COLLATE NOCASE", (name, old["name"]))
     conn.commit()
@@ -778,7 +793,8 @@ def export_json():
             "SELECT id, filename, title, kind, content_type, size FROM attachments WHERE item_id = ?",
             (r["id"],))]
         items.append(it)
-    body = json.dumps({"exported_at": now(), "items": items}, indent=2)
+    locations = [dict(r) for r in conn.execute("SELECT name, icon, description FROM locations ORDER BY lower(name)")]
+    body = json.dumps({"exported_at": now(), "items": items, "locations": locations}, indent=2)
     return Response(body, mimetype="application/json", headers={
         "Content-Disposition": f"attachment; filename=home-inventory-{date.today()}.json"})
 
